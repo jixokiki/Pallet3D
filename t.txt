@@ -1,0 +1,330 @@
+<div id="splash" style="position:fixed;inset:0;background:#000;z-index:999999999;overflow:hidden;display:flex;align-items:center;justify-content:center;">
+  <!-- MATRIX RAIN BACKGROUND -->
+  <canvas id="matrixRain" style="position:absolute;inset:0;opacity:0.1"></canvas>
+  
+  <!-- RADIAL GRADIENT + SCANLINES -->
+  <div style="position:absolute;inset:0;background:radial-gradient(circle at center,transparent 15%,#000 85%);mix-blend-mode:screen"></div>
+  <div id="scanlines" style="position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,0,42,0.03) 0px,transparent 1px,transparent 2px);pointer-events:none"></div>
+  
+  <!-- GLITCH FRAME -->
+  <div id="glitchFrame" style="position:absolute;inset:0;opacity:0;background:linear-gradient(90deg,transparent 49%,rgba(255,42,42,0.3) 50%,transparent 51%);mix-blend-mode:difference;pointer-events:none"></div>
+  
+  <!-- CORE CONTENT -->
+  <div style="position:relative;text-align:center;perspective:1000px">
+    
+    <!-- CYBER LOGO -->
+    <div id="cyberLogo" style="font-family:'IBM Plex Mono',monospace;font-size:clamp(12px,3vw,24px);color:#ff2a2a;letter-spacing:0.3em;font-weight:900;opacity:0;margin-bottom:40px;text-shadow:0 0 20px #ff2a2a,0 0 40px #ff2a2a;animation:cyberGlow 1s infinite alternate">
+      ⚠ PALETVIEW 3D ⚠<br><span style="font-size:0.6em;letter-spacing:0.1em">HAND GESTURE EDITION</span>
+    </div>
+    
+    <!-- PANIC TEXTS -->
+    <h1 class="panic" data-phase="1" style="color:#ff2a2a;font-size:clamp(35px,6vw,70px);letter-spacing:8px;opacity:0;position:absolute;width:100%;font-weight:900;text-shadow:0 0 30px currentColor;font-family:'IBM Plex Mono',monospace">STOP.</h1>
+    <h1 class="panic" data-phase="2" style="color:#ff2a2a;font-size:clamp(35px,6vw,70px);letter-spacing:8px;opacity:0;position:absolute;width:100%;font-weight:900;text-shadow:0 0 30px currentColor;font-family:'IBM Plex Mono',monospace">WAIT.</h1>
+    <h1 class="panic" data-phase="3" style="color:#ff6b6b;font-size:clamp(22px,4.5vw,55px);letter-spacing:6px;opacity:0;position:absolute;width:100%;font-weight:700;text-shadow:0 0 25px currentColor;font-family:'IBM Plex Mono',monospace">THIS IS NOT SAFE.</h1>
+    <h1 class="panic" data-phase="4" style="color:#ff2a2a;font-size:clamp(22px,4.5vw,55px);letter-spacing:6px;opacity:0;position:absolute;width:100%;font-weight:700;text-shadow:0 0 25px currentColor;font-family:'IBM Plex Mono',monospace">ARE YOU SURE?</h1>
+    
+    <!-- WARNING BOX -->
+    <div id="warningBox" style="opacity:0;margin-top:60px;padding:25px 35px;background:linear-gradient(145deg,rgba(255,42,42,0.15),rgba(255,42,42,0.05));border:2px solid rgba(255,42,42,0.4);border-radius:12px;backdrop-filter:blur(10px);box-shadow:0 0 50px rgba(255,42,42,0.3);font-family:'IBM Plex Mono',monospace;font-size:clamp(11px,2vw,16px);letter-spacing:0.1em;line-height:1.6;max-width:500px">
+      <div style="color:#ff6b6b;font-size:1.2em;margin-bottom:12px;letter-spacing:0.2em">⚠️ SYSTEM OVERRIDE REQUIRED</div>
+      <div style="color:#ffaaaa;margin-bottom:8px">• Advanced ML Hand Tracking Active</div>
+      <div style="color:#ffaaaa;margin-bottom:8px">• Real-time 3D Pallet Generation</div>
+      <div style="color:#ffaaaa;margin-bottom:8px">• Precision Gesture Measurement</div>
+      <div style="color:#ff2a2a;font-weight:700;margin-top:15px;font-size:1.1em">CONTINUE → [ENTER]</div>
+    </div>
+    
+  </div>
+  
+  <!-- PARTICLE SYSTEM -->
+  <canvas id="particles" style="position:absolute;inset:0;pointer-events:none;opacity:0"></canvas>
+</div>
+
+<style>
+@keyframes cyberGlow {
+  0% { text-shadow:0 0 20px #ff2a2a,0 0 40px #ff2a2a,0 0 60px rgba(255,42,42,0.5); }
+  100% { text-shadow:0 0 30px #ff6b6b,0 0 50px #ff6b6b,0 0 80px rgba(255,107,107,0.7); }
+}
+@keyframes glitch {
+  0%, 100% { transform: translate(0); }
+  10% { transform: translate(-2px, 2px); }
+  20% { transform: translate(-2px, -2px); }
+  30% { transform: translate(2px, 2px); }
+  40% { transform: translate(-2px, -1px); }
+  50% { transform: translate(2px, -1px); }
+  60% { transform: translate(-2px, 2px); }
+  70% { transform: translate(2px, 2px); }
+  80% { transform: translate(-2px, -2px); }
+  90% { transform: translate(2px, -2px); }
+}
+@keyframes scanPulse {
+  0%, 100% { opacity: 0.3; transform: translateY(-100vh); }
+  50% { opacity: 0.8; }
+}
+@keyframes particleExplode {
+  0% { transform: scale(0) translate(0,0); opacity: 1; }
+  100% { transform: scale(1) translate(var(--dx), var(--dy)); opacity: 0; }
+}
+</style>
+
+<script>
+/* ══════════ ENHANCED SPLASH ANIMATION ══════════ */
+document.addEventListener('DOMContentLoaded', function () {
+  // MATRIX RAIN EFFECT
+  const matrixCanvas = document.getElementById('matrixRain');
+  const matrixCtx = matrixCanvas.getContext('2d');
+  let matrixChars = 'パレット木箱倉庫物流ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789アイウエオカキクケコ'.split('');
+  let matrixDrops = [];
+  
+  function resizeMatrix() {
+    matrixCanvas.width = window.innerWidth;
+    matrixCanvas.height = window.innerHeight;
+    matrixDrops = [];
+    for (let i = 0; i < matrixCanvas.width / 10; i++) {
+      matrixDrops[i] = Math.random() * matrixCanvas.height;
+    }
+  }
+  resizeMatrix();
+  window.addEventListener('resize', resizeMatrix);
+  
+  function drawMatrix() {
+    matrixCtx.fillStyle = 'rgba(0,0,0,0.05)';
+    matrixCtx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
+    matrixCtx.fillStyle = '#ff2a2a';
+    matrixCtx.font = '14px IBM Plex Mono, monospace';
+    matrixDrops.forEach((y, i) => {
+      const text = matrixChars[Math.floor(Math.random() * matrixChars.length)];
+      matrixCtx.fillText(text, i * 10, y);
+      if (y > matrixCanvas.height && Math.random() > 0.975) y = 0;
+      else y += 10;
+      matrixDrops[i] = y;
+    });
+  }
+  
+  // PARTICLE SYSTEM
+  const particleCanvas = document.getElementById('particles');
+  const particleCtx = particleCanvas.getContext('2d');
+  let particles = [];
+  
+  function resizeParticles() {
+    particleCanvas.width = window.innerWidth;
+    particleCanvas.height = window.innerHeight;
+  }
+  resizeParticles();
+  window.addEventListener('resize', resizeParticles);
+  
+  function createExplosion(x, y) {
+    for (let i = 0; i < 25; i++) {
+      particles.push({
+        x: x,
+        y: y,
+        vx: (Math.random() - 0.5) * 20,
+        vy: (Math.random() - 0.5) * 20,
+        life: 1,
+        size: Math.random() * 4 + 2
+      });
+    }
+  }
+  
+  function drawParticles() {
+    particleCtx.clearRect(0, 0, particleCanvas.width, particleCanvas.height);
+    particles.forEach((p, i) => {
+      particleCtx.save();
+      particleCtx.globalAlpha = p.life;
+      particleCtx.fillStyle = `hsl(${50 + (1-p.life)*30}, 100%, ${50 + (1-p.life)*30}%)`;
+      particleCtx.shadowBlur = 20;
+      particleCtx.shadowColor = '#ff2a2a';
+      particleCtx.beginPath();
+      particleCtx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+      particleCtx.fill();
+      particleCtx.restore();
+      
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life -= 0.02;
+      p.vx *= 0.98;
+      p.vy *= 0.98;
+      
+      if (p.life <= 0) particles.splice(i, 1);
+    });
+  }
+  
+  // MAIN ANIMATION TIMELINE
+  const texts = document.querySelectorAll('.panic');
+  const cyberLogo = document.getElementById('cyberLogo');
+  const warningBox = document.getElementById('warningBox');
+  const glitchFrame = document.getElementById('glitchFrame');
+  const scanlines = document.getElementById('scanlines');
+  
+  // Pre-animation setup
+  anime({
+    targets: '#matrixRain',
+    opacity: [0, 0.12],
+    duration: 800,
+    easing: 'easeOutExpo'
+  });
+  
+  anime.timeline({ 
+    easing: 'steps(5,end)', 
+    complete: function() {
+      document.getElementById('splash').remove();
+    }
+  })
+  // PHASE 1: CYBER LOGO
+  .add({
+    targets: cyberLogo,
+    opacity: [0, 1],
+    scale: [0.3, 1.2],
+    rotateY: [-90, 0],
+    translateZ: [0, 50],
+    duration: 600,
+    easing: 'easeOutExpo'
+  })
+  .add({
+    targets: cyberLogo,
+    scale: [1.2, 1],
+    duration: 300,
+    easing: 'easeOutElastic(1, 0.5)'
+  })
+  
+  // PHASE 2: FIRST WARNING
+  .add({
+    targets: texts[0],
+    opacity: [0, 1],
+    scale: [0.5, 1.3],
+    rotateZ: [15, -15, 0],
+    translateX: [-100, 0],
+    duration: 500,
+    easing: 'easeOutExpo',
+    begin: function() { createExplosion(window.innerWidth/2, window.innerHeight/2 - 50); }
+  })
+  .add({
+    targets: texts[0],
+    opacity: [1, 0],
+    scale: [1.3, 2.5],
+    rotateZ: [0, 20],
+    translateX: [0, 100],
+    duration: 400,
+    easing: 'easeInBack'
+  })
+  
+  // PHASE 3: GLITCH + SECOND WARNING
+  .add({
+    targets: glitchFrame,
+    opacity: [0, 1],
+    duration: 50
+  })
+  .add({
+    targets: texts[1],
+    opacity: [0, 1],
+    translateX: [-400, 0],
+    rotateY: [90, 0],
+    scale: [0.7, 1.1],
+    duration: 500,
+    easing: 'easeOutExpo',
+    complete: function() {
+      glitchFrame.style.animation = 'glitch 0.1s infinite';
+    }
+  })
+  .add({
+    targets: texts[1],
+    opacity: [1, 0],
+    translateX: [0, 400],
+    scale: [1.1, 1.8],
+    duration: 400,
+    easing: 'easeInExpo'
+  })
+  .add({
+    targets: glitchFrame,
+    opacity: [1, 0],
+    duration: 100
+  })
+  
+  // PHASE 4: SCANLINES + THIRD WARNING
+  .add({
+    targets: scanlines,
+    opacity: [0, 1],
+    duration: 200
+  })
+  .add({
+    targets: texts[2],
+    opacity: [0, 1],
+    scale: [0.1, 1],
+    rotate: [360, 0],
+    translateY: [100, 0],
+    duration: 600,
+    easing: 'easeOutBounce',
+    begin: function() {
+      scanlines.style.animation = 'scanPulse 3s linear infinite';
+    }
+  })
+  .add({
+    targets: texts[2],
+    opacity: [1, 0],
+    scale: [1, 2.2],
+    duration: 500,
+    easing: 'easeInOutElastic'
+  })
+  
+  // PHASE 5: FINAL WARNING + WARNING BOX
+  .add({
+    targets: texts[3],
+    opacity: [0, 1],
+    scale: [0.4, 1.5],
+    translateY: [-80, 0],
+    rotateX: [-45, 0],
+    duration: 500,
+    easing: 'easeOutCirc'
+  })
+  .add({
+    targets: warningBox,
+    opacity: [0, 1],
+    scale: [0.8, 1],
+    rotateY: [30, 0],
+    translateZ: [50, 0],
+    duration: 600,
+    easing: 'easeOutExpo'
+  })
+  
+  // PHASE 6: FINAL EXPLOSION + FADEOUT
+  .add({
+    targets: '#splash',
+    scale: [1, 3.5],
+    rotateZ: [0, 10],
+    opacity: [1, 0],
+    translateX: [{value: -20}, {value: 20}, {value: -20}, {value: 20}, {value: 0}],
+    duration: 1200,
+    easing: 'easeInExpo',
+    begin: function() {
+      // MASSIVE EXPLOSION
+      for (let i = 0; i < 100; i++) {
+        setTimeout(() => createExplosion(
+          Math.random() * window.innerWidth,
+          Math.random() * window.innerHeight
+        ), i * 10);
+      }
+    }
+  });
+  
+  // ANIMATION LOOP
+  function animate() {
+    drawMatrix();
+    drawParticles();
+    requestAnimationFrame(animate);
+  }
+  animate();
+  
+  // ENTER KEY SKIP
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') {
+      document.getElementById('splash').style.animation = 'none';
+      anime({
+        targets: '#splash',
+        scale: [1, 4],
+        opacity: 0,
+        duration: 400,
+        easing: 'easeInExpo',
+        complete: function() { document.getElementById('splash').remove(); }
+      });
+    }
+  });
+});
+</script>

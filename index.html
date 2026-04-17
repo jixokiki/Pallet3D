@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PaletView 3D — Hand Gesture Edition</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Barlow+Condensed:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>
+<script src="hand-tracker-vkb.js"></script>
+
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117;--panel:#161b22;--border:#21262d;--accent:#e07b39;--accent2:#f5c842;
+  --text:#e6edf3;--muted:#7d8590;--dim:#1c2128;--panel-w:300px;
+  --green:#3fb950;--blue:#58a6ff;--red:#f85149;--purple:#a371f7;
+}
+body{background:var(--bg);color:var(--text);font-family:'Barlow Condensed',sans-serif;overflow:hidden}
+#pv-root{position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:1;display:flex;overflow:hidden}
+.hamburger-btn{display:none;position:fixed;top:10px;left:10px;z-index:100000;width:38px;height:38px;
+  background:var(--panel);border:1px solid var(--border);border-radius:6px;cursor:pointer;
+  align-items:center;justify-content:center;flex-direction:column;gap:5px;padding:10px}
+.hamburger-btn .bar{width:16px;height:2px;background:var(--text);border-radius:2px;transition:.25s}
+.hamburger-btn.open .bar:nth-child(1){transform:translateY(7px) rotate(45deg)}
+.hamburger-btn.open .bar:nth-child(2){opacity:0}
+.hamburger-btn.open .bar:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
+.panel-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99998;opacity:0;transition:.3s}
+.panel-overlay.visible{opacity:1}
+.panel{width:var(--panel-w);min-width:var(--panel-w);max-width:var(--panel-w);
+  background:var(--panel);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden;height:100vh;flex-shrink:0;
+  transition:transform .32s cubic-bezier(.4,0,.2,1);z-index:99999}
+.panel-header{padding:12px 14px 10px;border-bottom:1px solid var(--border)}
+.brand{font-family:'IBM Plex Mono',monospace;font-size:7px;letter-spacing:.2em;color:var(--muted);margin-bottom:2px}
+.panel-header h2{font-size:16px;font-weight:800}
+.panel-header h2 span{color:var(--accent)}
+.panel-body{flex:1;overflow-y:auto;padding:8px 12px;scrollbar-width:thin;scrollbar-color:var(--dim) transparent}
+.panel-body::-webkit-scrollbar{width:3px}
+.panel-body::-webkit-scrollbar-thumb{background:var(--dim);border-radius:2px}
+.section{margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+.section:last-child{border-bottom:none}
+.sec-title{font-family:'IBM Plex Mono',monospace;font-size:7px;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--accent);margin-bottom:6px;display:flex;align-items:center;gap:5px}
+.sec-title::after{content:'';flex:1;height:1px;background:var(--dim)}
+.field-row{display:flex;gap:4px;margin-bottom:4px}
+.field{flex:1;min-width:0}
+.field label{display:block;font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);letter-spacing:.06em;margin-bottom:2px}
+.field input[type=number],.field select{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);
+  padding:4px 6px;font-family:'IBM Plex Mono',monospace;font-size:11px;border-radius:3px;outline:none;transition:.15s;
+  -moz-appearance:textfield;appearance:none}
+.field input::-webkit-outer-spin-button,.field input::-webkit-inner-spin-button{-webkit-appearance:none}
+.field input:focus,.field select:focus{border-color:var(--accent)}
+.dim-badge{background:var(--dim);border-radius:3px;padding:4px 7px;font-family:'IBM Plex Mono',monospace;
+  font-size:9px;color:var(--accent2);letter-spacing:.04em;text-align:center;margin-top:2px}
+.pattern-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:5px}
+.pat{background:var(--bg);border:1px solid var(--border);border-radius:3px;padding:5px;cursor:pointer;text-align:center;transition:.18s}
+.pat:hover{border-color:var(--accent);background:rgba(224,123,57,.06)}
+.pat.active{border-color:var(--accent);background:rgba(224,123,57,.12)}
+.pat svg{display:block;margin:0 auto 2px}
+.pat span{font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);letter-spacing:.05em}
+.pat.active span{color:var(--accent)}
+.view-tabs{display:flex;gap:3px;flex-wrap:wrap}
+.vtab{flex:1;min-width:0;background:var(--bg);border:1px solid var(--border);color:var(--muted);
+  padding:4px 2px;font-family:'IBM Plex Mono',monospace;font-size:7px;letter-spacing:.04em;text-transform:uppercase;
+  border-radius:3px;cursor:pointer;text-align:center;transition:.15s}
+.vtab:hover,.vtab.active{border-color:var(--accent);color:var(--accent);background:rgba(224,123,57,.1)}
+.tog-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;cursor:pointer}
+.tog-label{font-size:11px;color:var(--muted)}
+.tog{width:26px;height:14px;background:var(--dim);border-radius:7px;position:relative;transition:.2s;flex-shrink:0}
+.tog.on{background:var(--accent)}
+.tog::after{content:'';position:absolute;width:8px;height:8px;background:#fff;border-radius:50%;top:3px;left:3px;transition:.2s}
+.tog.on::after{left:15px}
+.dir-btn{flex:1;background:var(--bg);border:1px solid var(--border);color:var(--muted);
+  padding:5px 3px;font-family:'IBM Plex Mono',monospace;font-size:7px;text-align:center;
+  border-radius:3px;cursor:pointer;transition:.18s}
+.dir-btn.active{border-color:var(--accent);color:var(--accent)}
+#matInfo{font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);line-height:1.9}
+.panel-footer{padding:8px 12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:4px}
+.btn-build{width:100%;background:var(--accent);color:#fff;border:none;padding:10px;font-family:'Barlow Condensed',sans-serif;
+  font-size:14px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;border-radius:3px;cursor:pointer;transition:.2s}
+.btn-build:hover{background:#c96a28}
+.btn-row{display:flex;gap:4px}
+.btn-sm{flex:1;background:transparent;border:1px solid var(--border);color:var(--muted);padding:6px;
+  font-family:'IBM Plex Mono',monospace;font-size:7px;letter-spacing:.06em;text-transform:uppercase;
+  border-radius:3px;cursor:pointer;transition:.2s}
+.btn-sm:hover{border-color:var(--accent);color:var(--accent);background:rgba(224,123,57,.07)}
+.btn-print{width:100%;background:transparent;border:1px solid var(--accent2);color:var(--accent2);
+  padding:8px;font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:.08em;text-transform:uppercase;
+  border-radius:3px;cursor:pointer;transition:.2s}
+.btn-print:hover{background:rgba(245,200,66,.1)}
+.btn-excel{width:100%;background:transparent;border:1px solid var(--green);color:var(--green);
+  padding:8px;font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:.08em;text-transform:uppercase;
+  border-radius:3px;cursor:pointer;transition:.2s}
+.btn-excel:hover{background:rgba(63,185,80,.1)}
+.viewport{flex:1;position:relative;overflow:hidden;min-width:0;height:100vh}
+#c3d{display:block;width:100%!important;height:100%!important;cursor:grab;position:absolute;top:0;left:0}
+#c3d:active{cursor:grabbing}
+#cann{position:absolute;top:0;left:0;width:100%!important;height:100%!important;pointer-events:none}
+#chand{position:absolute;top:0;left:0;width:100%!important;height:100%!important;pointer-events:none}
+.hud-tl{position:absolute;top:12px;left:12px;font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);letter-spacing:.07em;line-height:1.9;pointer-events:none}
+.hud-tl b{color:var(--accent2)}
+.hud-tr{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none}
+.exp-wrap{display:flex;align-items:center;gap:5px}
+.exp-track{width:60px;height:2px;background:var(--dim);border-radius:2px;overflow:hidden}
+.exp-fill{height:100%;background:var(--accent);border-radius:2px;width:0%}
+.exp-val{font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--accent);width:22px;text-align:right}
+.view-lbl{font-family:'IBM Plex Mono',monospace;font-size:8px;color:var(--muted);letter-spacing:.07em}
+.hud-br{position:absolute;bottom:12px;right:12px;font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--dim);letter-spacing:.04em;line-height:1.9;text-align:right;pointer-events:none}
+.dot{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:4px;height:4px;border-radius:50%;background:rgba(224,123,57,.2);pointer-events:none}
+#handPanel{position:absolute;bottom:16px;left:16px;background:rgba(22,27,34,0.94);border:1px solid var(--border);border-radius:6px;overflow:hidden;transition:.3s;z-index:1000}
+#handPanel.hidden{opacity:0;pointer-events:none;transform:scale(0.95)}
+#handVideo{display:none;position:absolute;top:-9999px}
+#handCanvas{display:block;border-radius:4px}
+.hand-panel-bar{display:flex;align-items:center;justify-content:space-between;padding:5px 8px;border-bottom:1px solid var(--border);font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);letter-spacing:.1em}
+.hand-status-dot{width:6px;height:6px;border-radius:50%;background:var(--dim);transition:.3s}
+.hand-status-dot.active{background:var(--green)}
+.hand-status-dot.loading{background:var(--accent2);animation:blink .7s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+#gestureGuide{position:absolute;top:50%;right:16px;transform:translateY(-50%);background:rgba(22,27,34,0.9);border:1px solid var(--border);border-radius:6px;padding:10px;width:180px;font-family:'IBM Plex Mono',monospace;font-size:7.5px;color:var(--muted);line-height:2;transition:.3s;z-index:1000}
+#gestureGuide.hidden{opacity:0;pointer-events:none}
+#gestureGuide .g-title{color:var(--accent);font-size:8px;letter-spacing:.15em;margin-bottom:6px}
+.g-row{display:flex;align-items:center;gap:8px;margin-bottom:3px}
+.g-icon{font-size:14px;width:20px;text-align:center}
+.g-desc{color:var(--muted);font-size:7px}
+.g-val{color:var(--accent2);font-family:'IBM Plex Mono',monospace;font-size:8px;font-weight:600}
+#toast{position:absolute;top:60px;left:50%;transform:translateX(-50%);background:rgba(22,27,34,.95);border:1px solid var(--border);border-radius:4px;padding:8px 14px;font-family:'IBM Plex Mono',monospace;font-size:9px;color:var(--text);letter-spacing:.06em;z-index:200000;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+#toast.show{opacity:1}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:100010;align-items:center;justify-content:center}
+.modal-overlay.open{display:flex}
+.modal{background:var(--panel);border:1px solid var(--border);border-radius:8px;width:min(700px,92vw);max-height:80vh;display:flex;flex-direction:column;overflow:hidden}
+.modal-header{padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.modal-header h3{font-size:15px;font-weight:700}
+.modal-close{background:none;border:none;color:var(--muted);cursor:pointer;font-size:18px;line-height:1}
+.modal-close:hover{color:var(--text)}
+.modal-body{overflow-y:auto;padding:14px}
+.history-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.hist-card{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;cursor:pointer;transition:.18s}
+.hist-card:hover{border-color:var(--accent);background:rgba(224,123,57,.06)}
+.hist-card .hc-dim{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent2);font-weight:600;margin-bottom:4px}
+.hist-card .hc-info{font-family:'IBM Plex Mono',monospace;font-size:7.5px;color:var(--muted);line-height:1.7}
+.hist-card .hc-date{font-family:'IBM Plex Mono',monospace;font-size:6.5px;color:var(--dim);margin-top:5px}
+.hist-card .hc-load{display:inline-block;margin-top:6px;padding:3px 8px;background:var(--accent);color:#fff;border-radius:2px;font-family:'IBM Plex Mono',monospace;font-size:7px;letter-spacing:.05em}
+.hist-empty{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--muted);text-align:center;padding:30px}
+/* VKB styles */
+.vkb-btn{width:100%;background:var(--dim);border:1px solid var(--border);color:var(--muted);padding:6px 8px;font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:.05em;border-radius:3px;cursor:pointer;text-align:left;transition:.18s}
+.vkb-btn:hover{border-color:var(--accent);color:var(--accent);background:rgba(224,123,57,.08)}
+.vkb-btn.vkb-option{border-color:var(--blue);color:var(--blue);background:rgba(88,166,255,.06)}
+.vkb-btn.vkb-option:hover{background:rgba(88,166,255,.14)}
+.mode-btn.active{background:rgba(88,166,255,.18)!important;border-color:var(--blue)!important}
+@media(max-width:768px){
+  .hamburger-btn{display:flex}
+  .panel-overlay{display:block}
+  .panel{position:fixed!important;top:0;left:0;height:100dvh;width:min(var(--panel-w),88vw);transform:translateX(-110%);box-shadow:4px 0 32px rgba(0,0,0,.6)}
+  .panel.panel-open{transform:translateX(0)}
+  .viewport{width:100vw;height:100dvh}
+  .hud-tl{left:56px}
+  #handPanel{width:200px}
+  #handCanvas{width:200px!important;height:150px!important}
+  #gestureGuide{display:none}
+}
+</style>
+</head>
+
+<div id="splash" style="position:fixed;inset:0;background:#000;z-index:999999999;overflow:hidden;display:flex;align-items:center;justify-content:center;">
+  <div style="position:absolute;inset:0;background:radial-gradient(circle,transparent 20%,black 80%)"></div>
+  <div style="position:relative;text-align:center">
+    <h1 class="panic" style="color:#ff2a2a;font-size:clamp(30px,5vw,60px);letter-spacing:5px;opacity:0;position:absolute;width:100%">STOP.</h1>
+    <h1 class="panic" style="color:#ff2a2a;font-size:clamp(30px,5vw,60px);letter-spacing:5px;opacity:0;position:absolute;width:100%">WAIT.</h1>
+    <h1 class="panic" style="color:#ff2a2a;font-size:clamp(20px,4vw,50px);letter-spacing:5px;opacity:0;position:absolute;width:100%">THIS IS NOT SAFE.</h1>
+    <h1 class="panic" style="color:#ff2a2a;font-size:clamp(20px,4vw,50px);letter-spacing:5px;opacity:0;position:absolute;width:100%">ARE YOU SURE?</h1>
+  </div>
+</div>
+
+<body>
+<div id="pv-root">
+
+<button class="hamburger-btn" id="hamburgerBtn" aria-label="Toggle Menu" aria-expanded="false">
+  <span class="bar"></span><span class="bar"></span><span class="bar"></span>
+</button>
+<div class="panel-overlay" id="panelOverlay"></div>
+
+<!-- HISTORY MODAL -->
+<div class="modal-overlay" id="historyModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>📋 History Desain</h3>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button onclick="clearHistory()" style="background:none;border:1px solid var(--red);color:var(--red);padding:4px 10px;border-radius:3px;font-family:'IBM Plex Mono',monospace;font-size:7px;cursor:pointer">Hapus Semua</button>
+        <button class="modal-close" onclick="document.getElementById('historyModal').classList.remove('open')">✕</button>
+      </div>
+    </div>
+    <div class="modal-body"><div id="historyContent" class="history-grid"></div></div>
+  </div>
+</div>
+
+<!-- SIDE PANEL -->
+<div class="panel" id="sidePanel">
+  <div class="panel-header">
+    <div class="brand">PaletView™ 3D · HAND GESTURE EDITION</div>
+    <h2>Konfigurasi <span>Palet</span></h2>
+  </div>
+  <div class="panel-body">
+
+    <!-- ══ KONTROL TANGAN ══ -->
+    <div class="section">
+      <div class="sec-title">Kontrol Tangan</div>
+      <div class="tog-row" id="togHandRow" onclick="toggleHandTracking()">
+        <span class="tog-label">Hand Tracking (ML)</span>
+        <div class="tog" id="togHand"></div>
+      </div>
+      <!-- Mode selector — tersembunyi sampai tracking aktif -->
+      <div id="handModeSelector" style="display:none;margin-bottom:8px">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);letter-spacing:.1em;margin-bottom:5px">MODE TRACKING</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px">
+          <div id="modeBtn1" class="mode-btn active" onclick="setHandMode(1)"
+               style="background:rgba(88,166,255,.12);border:1px solid var(--blue);border-radius:4px;padding:8px 6px;cursor:pointer;transition:.2s;text-align:center">
+            <div style="font-size:15px;margin-bottom:3px">✌</div>
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--blue);letter-spacing:.05em;line-height:1.5">MODE 1<br><span style="color:var(--text)">Ukur Gestur</span></div>
+          </div>
+          <div id="modeBtn2" class="mode-btn" onclick="setHandMode(2)"
+               style="background:var(--dim);border:1px solid var(--border);border-radius:4px;padding:8px 6px;cursor:pointer;transition:.2s;text-align:center">
+            <div style="font-size:15px;margin-bottom:3px">⌨</div>
+            <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);letter-spacing:.05em;line-height:1.5">MODE 2<br><span style="color:var(--text)">Virtual Keyboard</span></div>
+          </div>
+        </div>
+        <div id="modeHint1" style="margin-top:5px;font-family:'IBM Plex Mono',monospace;font-size:7.5px;color:var(--muted);line-height:1.8;background:var(--dim);border-radius:3px;padding:5px 7px">
+          ✌ Pinch → ukur dimensi aktif<br>✋ Tangan terbuka → rotate<br>✊ Kepalan → reset
+        </div>
+        <div id="modeHint2" style="display:none;margin-top:5px;font-family:'IBM Plex Mono',monospace;font-size:7.5px;color:var(--muted);line-height:1.8;background:var(--dim);border-radius:3px;padding:5px 7px">
+          ☝ Klik field di panel → keyboard muncul<br>👆 Arahkan jari ke tombol angka<br>✌ Pinch → tekan tombol / pilih opsi
+        </div>
+      </div>
+      <!-- MODE 1 CONTENT: Ukur Gestur -->
+      <div id="mode1Content">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);letter-spacing:.1em;margin:4px 0 3px">AXIS PENGUKURAN AKTIF</div>
+        <div style="display:flex;gap:4px;margin-bottom:6px">
+          <div class="dir-btn active" id="axBtnX" onclick="setActiveAxis('X')" style="color:var(--red);border-color:var(--red)">X — Panjang</div>
+          <div class="dir-btn" id="axBtnY" onclick="setActiveAxis('Y')" style="color:var(--green)">Y — Lebar</div>
+          <div class="dir-btn" id="axBtnZ" onclick="setActiveAxis('Z')" style="color:var(--blue)">Z — Tinggi</div>
+        </div>
+        <div id="handDimBox" style="background:var(--dim);border-radius:3px;padding:6px 8px">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);letter-spacing:.1em;margin-bottom:3px">DIMENSI TERDETEKSI</div>
+          <div id="handDimDisplay" style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent2);line-height:1.8">X: — mm<br>Y: — mm<br>Z: — mm</div>
+          <button onclick="applyHandDimensions()" style="margin-top:6px;width:100%;background:rgba(224,123,57,.12);border:1px solid var(--accent);color:var(--accent);padding:5px;font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:.08em;border-radius:3px;cursor:pointer">✓ Terapkan ke Palet</button>
+        </div>
+        <div style="margin-top:6px">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);letter-spacing:.1em;margin-bottom:3px">KALIBRASI TANGAN (cm)</div>
+          <div class="field-row">
+            <div class="field"><label>Lebar tangan (cm)</label><input type="number" id="calibCm" value="8" min="6" max="12" step="0.5"></div>
+          </div>
+          <button onclick="applyCalibration()" style="width:100%;background:transparent;border:1px solid var(--purple);color:var(--purple);padding:5px;font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:.08em;border-radius:3px;cursor:pointer">⚡ Update Kalibrasi</button>
+        </div>
+      </div>
+      <!-- MODE 2 CONTENT: Virtual Keyboard -->
+      <div id="mode2Content" style="display:none">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);letter-spacing:.1em;margin-bottom:6px">KLIK FIELD UNTUK BUKA KEYBOARD VIRTUAL:</div>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--accent);margin:3px 0 1px;letter-spacing:.1em">DIMENSI PALET</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+            <button class="vkb-btn" onclick="openVKB('palLen')">📏 Panjang</button>
+            <button class="vkb-btn" onclick="openVKB('palWid')">📐 Lebar</button>
+          </div>
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--accent);margin:5px 0 1px;letter-spacing:.1em">PAPAN ATAS</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+            <button class="vkb-btn" onclick="openVKB('topH')">Tebal</button>
+            <button class="vkb-btn" onclick="openVKB('topW')">Lebar</button>
+            <button class="vkb-btn" onclick="openVKB('topN')">Jumlah</button>
+            <button class="vkb-btn" onclick="openVKB('topGapIn')">Gap</button>
+          </div>
+          <button class="vkb-btn vkb-option" onclick="openVKB('topDir')">↔↕ Arah Papan Atas</button>
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--accent);margin:5px 0 1px;letter-spacing:.1em">LAPISAN TENGAH</div>
+          <button class="vkb-btn vkb-option" onclick="openVKB('strType')">Tipe Lapisan</button>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+            <button class="vkb-btn" onclick="openVKB('strH')">Tinggi</button>
+            <button class="vkb-btn" onclick="openVKB('strW')">Lebar</button>
+            <button class="vkb-btn" onclick="openVKB('strN')">Jumlah</button>
+          </div>
+          <button class="vkb-btn vkb-option" onclick="openVKB('strLayout')">Susunan Balok</button>
+          <button class="vkb-btn vkb-option" onclick="openVKB('strDir')">↔↕ Arah Balok</button>
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--accent);margin:5px 0 1px;letter-spacing:.1em">PAPAN BAWAH</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">
+            <button class="vkb-btn" onclick="openVKB('botH')">Tebal</button>
+            <button class="vkb-btn" onclick="openVKB('botW')">Lebar</button>
+            <button class="vkb-btn" onclick="openVKB('botN')">Jumlah</button>
+          </div>
+          <button class="vkb-btn vkb-option" onclick="openVKB('botDir')">↔↕ Arah Papan Bawah</button>
+          <button class="vkb-btn vkb-option" onclick="openVKB('botPat')">Pola Susunan</button>
+          <button class="vkb-btn" onclick="openVKB('botGapIn')">📏 Gap Manual</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ DIMENSI PALET ══ -->
+    <div class="section">
+      <div class="sec-title">Dimensi Palet</div>
+      <div class="field-row">
+        <div class="field"><label>Panjang (cm)</label><input type="number" id="palLen" value="110" min="1"></div>
+        <div class="field"><label>Lebar (cm)</label><input type="number" id="palWid" value="110" min="1"></div>
+      </div>
+      <div class="dim-badge" id="dimBadge">110 × 110 cm</div>
+    </div>
+
+    <!-- ══ PAPAN ATAS ══ -->
+    <div class="section">
+      <div class="sec-title">Papan Atas (Deck)</div>
+      <div class="field-row">
+        <div class="field"><label>Tebal (cm)</label><input type="number" id="topH" value="2" min="0.5" step="0.5"></div>
+        <div class="field"><label>Lebar (cm)</label><input type="number" id="topW" value="9" min="1"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Jumlah (pcs)</label><input type="number" id="topN" value="10" min="1" max="50"></div>
+        <div class="field"><label>Gap (cm)</label><input type="number" id="topGapIn" value="1.5" min="0" step="0.5"></div>
+      </div>
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);letter-spacing:.1em;margin:4px 0 3px">ARAH PAPAN ATAS</div>
+      <div style="display:flex;gap:4px">
+        <div id="topDirX" class="dir-btn active" onclick="setLayerDir('top','x')">↔ Melintang</div>
+        <div id="topDirZ" class="dir-btn" onclick="setLayerDir('top','z')">↕ Membujur</div>
+      </div>
+    </div>
+
+    <!-- ══ LAPISAN TENGAH ══ -->
+    <div class="section">
+      <div class="sec-title">Lapisan Tengah</div>
+      <div class="field-row">
+        <div class="field"><label>Tipe</label>
+          <select id="strType" onchange="onStrTypeChange()">
+            <option value="block">Balok (berdiri)</option>
+            <option value="plank">Papan + Balok bawah</option>
+          </select>
+        </div>
+      </div>
+      <div id="strBlockFields">
+        <div class="field-row">
+          <div class="field"><label>Tinggi balok (cm)</label><input type="number" id="strH" value="7" min="1"></div>
+          <div class="field"><label>Lebar balok (cm)</label><input type="number" id="strW" value="9" min="1"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Jumlah</label><input type="number" id="strN" value="3" min="1" max="10"></div>
+          <div class="field"><label>Susunan</label>
+            <select id="strLayout">
+              <option value="equal">Jarak Rata</option>
+              <option value="edge-center">Ujung+Tengah</option>
+            </select>
+          </div>
+        </div>
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);letter-spacing:.1em;margin:4px 0 3px">ARAH BALOK</div>
+        <div style="display:flex;gap:4px">
+          <div id="strDirX" class="dir-btn" onclick="setLayerDir('str','x')">↔ Melintang</div>
+          <div id="strDirZ" class="dir-btn active" onclick="setLayerDir('str','z')">↕ Membujur</div>
+        </div>
+      </div>
+      <div id="strPlankFields" style="display:none">
+        <div class="field-row">
+          <div class="field"><label>Tebal papan (cm)</label><input type="number" id="midPH" value="2" min="0.5" step="0.5"></div>
+          <div class="field"><label>Jumlah papan</label><input type="number" id="midPN" value="5" min="1" max="30"></div>
+        </div>
+        <div class="field-row">
+          <div class="field"><label>Tinggi balok (cm)</label><input type="number" id="strH2" value="7" min="1"></div>
+          <div class="field"><label>Lebar balok (cm)</label><input type="number" id="strW2" value="9" min="1"></div>
+        </div>
+        <div class="field"><label>Jumlah balok</label><input type="number" id="strN2" value="3" min="1" max="10"></div>
+      </div>
+    </div>
+
+    <!-- ══ PAPAN BAWAH ══ -->
+    <div class="section">
+      <div class="sec-title">Papan Bawah (Bottom)</div>
+      <div class="field-row">
+        <div class="field"><label>Tebal (cm)</label><input type="number" id="botH" value="2" min="0.5" step="0.5"></div>
+        <div class="field"><label>Lebar (cm)</label><input type="number" id="botW" value="9" min="1"></div>
+      </div>
+      <div class="field"><label>Jumlah (pcs)</label><input type="number" id="botN" value="5" min="1" max="50"></div>
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);letter-spacing:.1em;margin:4px 0 3px">ARAH PAPAN BAWAH</div>
+      <div style="display:flex;gap:4px;margin-bottom:6px">
+        <div id="botDirX" class="dir-btn active" onclick="setLayerDir('bot','x')">↔ Melintang</div>
+        <div id="botDirZ" class="dir-btn" onclick="setLayerDir('bot','z')">↕ Membujur</div>
+      </div>
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);letter-spacing:.1em;margin-bottom:4px">POLA SUSUNAN</div>
+      <div class="pattern-grid">
+        <div class="pat" data-p="equal" onclick="selPat('equal')">
+          <svg width="50" height="14" viewBox="0 0 50 14"><rect x="1" y="2" width="7" height="10" fill="#c87941" rx="1"/><rect x="11" y="2" width="7" height="10" fill="#d98f50" rx="1"/><rect x="21" y="2" width="7" height="10" fill="#c87941" rx="1"/><rect x="31" y="2" width="7" height="10" fill="#d98f50" rx="1"/><rect x="42" y="2" width="7" height="10" fill="#c87941" rx="1"/></svg>
+          <span>Jarak Sama</span>
+        </div>
+        <div class="pat active" data-p="sketch" onclick="selPat('sketch')">
+          <svg width="50" height="14" viewBox="0 0 50 14"><rect x="1" y="2" width="6" height="10" fill="#c87941" rx="1"/><rect x="8" y="2" width="6" height="10" fill="#d98f50" rx="1"/><rect x="22" y="2" width="6" height="10" fill="#c87941" rx="1"/><rect x="36" y="2" width="6" height="10" fill="#d98f50" rx="1"/><rect x="43" y="2" width="6" height="10" fill="#c87941" rx="1"/></svg>
+          <span>2 Rapat+Tengah</span>
+        </div>
+        <div class="pat" data-p="custom" onclick="selPat('custom')">
+          <svg width="50" height="14" viewBox="0 0 50 14"><rect x="1" y="2" width="6" height="10" fill="#555" rx="1"/><rect x="15" y="2" width="6" height="10" fill="#555" rx="1"/><rect x="29" y="2" width="6" height="10" fill="#555" rx="1"/><rect x="43" y="2" width="6" height="10" fill="#555" rx="1"/></svg>
+          <span>Gap Manual</span>
+        </div>
+        <div class="pat" data-p="3group" onclick="selPat('3group')">
+          <svg width="50" height="14" viewBox="0 0 50 14"><rect x="1" y="2" width="5" height="10" fill="#c87941" rx="1"/><rect x="7" y="2" width="5" height="10" fill="#d98f50" rx="1"/><rect x="20" y="2" width="5" height="10" fill="#c87941" rx="1"/><rect x="34" y="2" width="5" height="10" fill="#d98f50" rx="1"/><rect x="40" y="2" width="5" height="10" fill="#c87941" rx="1"/></svg>
+          <span>3 Grup Rapat</span>
+        </div>
+      </div>
+      <div id="customGapRow" style="display:none;margin-top:4px">
+        <div class="field"><label>Gap antar papan (cm)</label><input type="number" id="botGapIn" value="10" min="0" step="0.5"></div>
+      </div>
+    </div>
+
+    <!-- ══ VIEW MODE ══ -->
+    <div class="section">
+      <div class="sec-title">Mode Tampilan</div>
+      <div class="view-tabs">
+        <div class="vtab active" onclick="setView('free')">Bebas</div>
+        <div class="vtab" onclick="setView('top')">Atas</div>
+        <div class="vtab" onclick="setView('front')">Depan</div>
+        <div class="vtab" onclick="setView('side')">Samping</div>
+        <div class="vtab" onclick="setView('iso')">Iso</div>
+        <div class="vtab" onclick="setView('bottom')">Bawah</div>
+      </div>
+    </div>
+
+    <!-- ══ MATERIAL INFO ══ -->
+    <div class="section">
+      <div class="sec-title">Rekap Material</div>
+      <div id="matInfo">—</div>
+    </div>
+
+  </div><!-- .panel-body -->
+
+  <div class="panel-footer">
+    <button class="btn-build" id="btnBuild" onclick="buildPallet()">▶ Buat Palet 3D</button>
+    <div class="btn-row">
+      <button class="btn-sm" onclick="pb.setExplode(1)">↑ Explode</button>
+      <button class="btn-sm" onclick="pb.setExplode(0)">↓ Assemble</button>
+      <button class="btn-sm" onclick="resetView()">⟳ Reset</button>
+    </div>
+    <button style="width:100%;background:transparent;border:1px solid var(--blue);color:var(--blue);padding:8px;font-family:'IBM Plex Mono',monospace;font-size:8px;letter-spacing:.08em;text-transform:uppercase;border-radius:3px;cursor:pointer" onclick="showHistory()">📋 Lihat History</button>
+    <button class="btn-print" onclick="alert('PDF: Gunakan browser Print / Ctrl+P')">⬇ Download PDF</button>
+    <button class="btn-excel" onclick="exportExcel()">⬇ Download RAB Excel</button>
+  </div>
+</div><!-- .panel -->
+
+<!-- VIEWPORT -->
+<div class="viewport" id="pvViewport">
+  <canvas id="c3d"></canvas>
+  <canvas id="cann"></canvas>
+  <canvas id="chand"></canvas>
+  <video id="handVideo" playsinline></video>
+  <div class="hud-tl" id="hudInfo">PALET 3D<br><b>110 × 110 CM</b></div>
+  <div class="hud-tr">
+    <div class="view-lbl" id="viewLbl">FREE VIEW</div>
+    <div class="exp-wrap">
+      <div class="exp-track"><div class="exp-fill" id="expFill"></div></div>
+      <div class="exp-val" id="expVal">0%</div>
+    </div>
+  </div>
+  <div class="dot"></div>
+  <div class="hud-br" id="hudBr">DRAG→ROTATE · SCROLL→EXPLODE<br>TANGAN: PINCH→UKUR · KEPALAN→RESET</div>
+  <div id="handPanel" class="hidden">
+    <div class="hand-panel-bar">
+      <span>HAND CAM</span>
+      <div class="hand-status-dot" id="handStatusDot"></div>
+    </div>
+    <canvas id="handCanvas" width="240" height="180"></canvas>
+  </div>
+  <div id="gestureGuide" class="hidden">
+    <div class="g-title">PANDUAN GESTURE</div>
+    <div class="g-row"><div class="g-icon">👌</div><div class="g-desc">Pinch → ukur dimensi aktif</div></div>
+    <div class="g-row"><div class="g-icon">✋</div><div class="g-desc">Tangan terbuka → rotate model</div></div>
+    <div class="g-row"><div class="g-icon">✊</div><div class="g-desc">Kepalan → reset semua</div></div>
+    <div class="g-row"><div class="g-icon">🤏</div><div class="g-desc">2 jari pinch → explode</div></div>
+    <div style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px">
+      <div style="font-family:'IBM Plex Mono',monospace;font-size:7px;color:var(--muted);letter-spacing:.1em;margin-bottom:3px">DIMENSI LIVE</div>
+      <div id="liveX" class="g-val" style="color:var(--red)">X (Panjang): — mm</div>
+      <div id="liveY" class="g-val" style="color:var(--green)">Y (Lebar): — mm</div>
+      <div id="liveZ" class="g-val" style="color:var(--blue)">Z (Tinggi): — mm</div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+</div><!-- #pv-root -->
+
+<script src="hand-tracker.js"></script>
+<script src="ui-overlay.js"></script>
+<script src="palet-builder.js"></script>
+
+<script>
+/* ══════════ GLOBALS ══════════ */
+var pb, tracker, overlay;
+var handActive = false;
+var activeAxis = 'X';
+var layerDir = { top: 'x', str: 'z', bot: 'x' };
+var _botPat = 'sketch';
+var handMeasured = { X: null, Y: null, Z: null };
+var vkb = null;
+var handMode = 1;
+
+/* ══════════ INIT ══════════ */
+document.addEventListener('DOMContentLoaded', function () {
+  var texts = document.querySelectorAll('.panic');
+  anime.timeline({ easing: 'steps(5,end)', duration: 300 })
+    .add({ targets: texts[0], opacity: [0,1], scale: [0.5,1.4], easing: 'easeOutExpo' })
+    .add({ targets: texts[0], opacity: [1,0], scale: [1.4,2], easing: 'easeInBack' })
+    .add({ targets: texts[1], opacity: [0,1], translateX: [-300,0], easing: 'easeOutElastic(1,.5)' })
+    .add({ targets: texts[1], opacity: [1,0], translateX: [0,300], easing: 'easeInExpo' })
+    .add({ targets: texts[2], opacity: [0,1], scale: [0.2,1], rotate: [0,10], easing: 'easeOutBounce' })
+    .add({ targets: texts[2], opacity: [1,0], scale: [1,2], easing: 'easeInOutElastic' })
+    .add({ targets: texts[3], opacity: [0,1], scale: [0.5,1.6], easing: 'easeOutCirc' })
+    .add({ targets: '#splash', translateX: [{value:-10},{value:10},{value:-10},{value:10},{value:0}], easing: 'easeInOutSine', duration: 300 })
+    .add({ targets: '#splash', scale: [1,3], opacity: [1,0], easing: 'easeInExpo', duration: 800,
+           complete: function(){ var s=document.getElementById('splash'); if(s) s.remove(); } });
+
+  pb = new PaletBuilder(document.getElementById('c3d'));
+  overlay = new UIOverlay(document.getElementById('c3d'), document.getElementById('cann'));
+  overlay.startLoop();
+  initHamburger();
+
+  function doResize() {
+    var vp = document.getElementById('pvViewport');
+    var rect = vp.getBoundingClientRect();
+    var W = rect.width;
+    var H = rect.height || window.innerHeight;
+    if (W < 10) { var panelW = window.innerWidth <= 768 ? 0 : 300; W = window.innerWidth - panelW; }
+    if (H < 10) H = window.innerHeight;
+    pb.resize(W, H);
+    overlay.resize(W, H);
+    var chand = document.getElementById('chand');
+    chand.width = W; chand.height = H;
+  }
+  if (window.ResizeObserver) new ResizeObserver(doResize).observe(document.getElementById('pvViewport'));
+  window.addEventListener('resize', doResize);
+  setTimeout(function(){ doResize(); buildPallet(); }, 350);
+
+  ['palLen','palWid'].forEach(function(id){
+    document.getElementById(id).addEventListener('input', function(){
+      document.getElementById('dimBadge').textContent =
+        document.getElementById('palLen').value + ' × ' + document.getElementById('palWid').value + ' cm';
+    });
+  });
+});
+
+/* ══════════ BUILD ══════════ */
+function getUIState() {
+  return {
+    palLen: +document.getElementById('palLen').value || 110,
+    palWid: +document.getElementById('palWid').value || 110,
+    topH: +document.getElementById('topH').value || 2,
+    topW: +document.getElementById('topW').value || 9,
+    topN: Math.max(1, +document.getElementById('topN').value || 10),
+    topGap: parseFloat(document.getElementById('topGapIn').value) || 1.5,
+    strType: document.getElementById('strType').value,
+    strH: +document.getElementById('strH').value || 7,
+    strW: +document.getElementById('strW').value || 9,
+    strN: Math.max(1, +document.getElementById('strN').value || 3),
+    strLayout: document.getElementById('strLayout').value,
+    midPH: +document.getElementById('midPH').value || 2,
+    midPN: Math.max(1, +document.getElementById('midPN').value || 5),
+    strH2: +document.getElementById('strH2').value || 7,
+    strW2: +document.getElementById('strW2').value || 9,
+    strN2: Math.max(1, +document.getElementById('strN2').value || 3),
+    botH: +document.getElementById('botH').value || 2,
+    botW: +document.getElementById('botW').value || 9,
+    botN: Math.max(1, +document.getElementById('botN').value || 5),
+    pat: _botPat,
+    botGapIn: parseFloat(document.getElementById('botGapIn').value) || 10,
+    dTop: layerDir.top, dStr: layerDir.str, dBot: layerDir.bot
+  };
+}
+
+function buildPallet() {
+  var S = getUIState();
+  var state = pb.buildFromState(S);
+  document.getElementById('dimBadge').textContent = S.palLen + ' × ' + S.palWid + ' cm';
+  document.getElementById('hudInfo').innerHTML = 'PALET 3D<br><b>' + S.palLen + ' × ' + S.palWid + ' × ' + state.totalH.toFixed(1) + ' CM</b>';
+  var strNv = state.strNv, strHv = state.strHv, strWv = state.strWv;
+  document.getElementById('matInfo').innerHTML =
+    'Papan Atas: <b style="color:var(--text)">' + S.topN + ' pcs</b> ' + S.topH + '×' + S.topW + '×' + state.topBoardLen + ' cm<br>' +
+    'Balok: <b style="color:var(--text)">' + strNv + ' pcs</b> ' + strHv + '×' + strWv + ' cm<br>' +
+    'Papan Bawah: <b style="color:var(--text)">' + S.botN + ' pcs</b> ' + S.botH + '×' + S.botW + '×' + state.botBoardLen + ' cm<br>' +
+    'Total Tinggi: <b style="color:var(--accent2)">' + state.totalH.toFixed(1) + ' cm</b>';
+  saveHistory(state);
+  showToast('✓ Palet diperbarui: ' + S.palLen*10 + '×' + S.palWid*10 + '×' + (state.totalH*10).toFixed(0) + ' mm');
+}
+
+/* ══════════ HAND TRACKING — MODE MANAGER ══════════ */
+async function toggleHandTracking() {
+  var tog = document.getElementById('togHand');
+  var dot = document.getElementById('handStatusDot');
+  var panel = document.getElementById('handPanel');
+  var guide = document.getElementById('gestureGuide');
+  var modeSelector = document.getElementById('handModeSelector');
+
+  if (!handActive) {
+    dot.className = 'hand-status-dot loading';
+    showToast('⏳ Memuat MediaPipe Hands ML Model...');
+    try {
+      var video = document.getElementById('handVideo');
+      var canvas = document.getElementById('handCanvas');
+      if (!tracker) {
+        tracker = new HandTracker(video, canvas);
+        await tracker.init();
+        setupTrackerEvents();
+      }
+      if (!vkb) {
+        vkb = new HandTrackerVKB(video, canvas, document.getElementById('chand'));
+        await vkb.init();
+        setupVKBEvents();
+      }
+      if (handMode === 1) tracker.start();
+      else vkb.start();
+      handActive = true;
+      tog.classList.add('on');
+      panel.classList.remove('hidden');
+      guide.classList.remove('hidden');
+      if (modeSelector) modeSelector.style.display = 'block';
+      dot.className = 'hand-status-dot active';
+      showToast(handMode === 1 ? '✅ Mode 1 aktif — Arahkan tangan ke kamera' : '✅ Mode 2 aktif — Klik field untuk keyboard');
+      document.getElementById('hudBr').innerHTML = handMode === 1
+        ? 'TANGAN: PINCH→UKUR · KEPALAN→RESET<br>TANGAN TERBUKA → ROTATE MODEL'
+        : 'MODE VKB: KLIK FIELD → KEYBOARD MUNCUL<br>☝ ARAHKAN JARI · PINCH UNTUK TEKAN';
+    } catch(e) {
+      dot.className = 'hand-status-dot';
+      showToast('❌ Gagal: ' + e.message + ' (Perlu HTTPS + izin kamera)');
+      console.error(e);
+    }
+  } else {
+    if (tracker) tracker.stop();
+    if (vkb) { vkb.stop(); vkb.closeAll(); }
+    handActive = false;
+    tog.classList.remove('on');
+    panel.classList.add('hidden');
+    guide.classList.add('hidden');
+    if (modeSelector) modeSelector.style.display = 'none';
+    dot.className = 'hand-status-dot';
+    var chand = document.getElementById('chand');
+    chand.getContext('2d').clearRect(0, 0, chand.width, chand.height);
+    setTimeout(function(){
+      var rect = document.getElementById('pvViewport').getBoundingClientRect();
+      pb.resize(rect.width, rect.height);
+      overlay.resize(rect.width, rect.height);
+      buildPallet();
+    }, 100);
+    showToast('Hand tracking dimatikan');
+    document.getElementById('hudBr').innerHTML = 'DRAG→ROTATE · SCROLL→EXPLODE<br>SHIFT+SCROLL→ZOOM';
+  }
+}
+
+function setHandMode(mode) {
+  handMode = mode;
+  [1,2].forEach(function(m){
+    var btn  = document.getElementById('modeBtn' + m);
+    var hint = document.getElementById('modeHint' + m);
+    var cont = document.getElementById('mode' + m + 'Content');
+    if (btn) {
+      btn.style.background   = m === mode ? 'rgba(88,166,255,.18)' : 'var(--dim)';
+      btn.style.borderColor  = m === mode ? 'var(--blue)' : 'var(--border)';
+      var lbl = btn.querySelector('div:last-child');
+      if (lbl) lbl.style.color = m === mode ? 'var(--blue)' : 'var(--muted)';
+    }
+    if (hint) hint.style.display = m === mode ? 'block' : 'none';
+    if (cont) cont.style.display = m === mode ? 'block' : 'none';
+  });
+  if (mode === 1 && vkb) vkb.closeAll();
+  showToast(mode === 1 ? '✌ Mode 1 aktif — Pinch untuk mengukur' : '⌨ Mode 2 aktif — Klik field untuk mengetik');
+  var hud = document.getElementById('hudBr');
+  if (hud) hud.innerHTML = mode === 1
+    ? 'TANGAN: PINCH→UKUR · KEPALAN→RESET<br>TANGAN TERBUKA → ROTATE MODEL'
+    : 'MODE VKB: KLIK FIELD → KEYBOARD MUNCUL<br>☝ ARAHKAN JARI · PINCH UNTUK TEKAN';
+  if (!handActive) return;
+  if (mode === 1) { if(vkb) vkb.stop(); if(tracker) tracker.start(); }
+  else            { if(tracker) tracker.stop(); if(vkb) vkb.start(); }
+}
+
+function openVKB(fieldId) {
+  if (!vkb) { showToast('⚠ Aktifkan Hand Tracking dulu!'); return; }
+  if (handMode !== 2) { showToast('⚠ Pindah ke Mode 2 dulu'); return; }
+  vkb.openKeyboard(fieldId);
+}
+
+function setupVKBEvents() {
+  if (!vkb) return;
+  vkb.addEventListener('field-change', function(e){
+    var d = e.detail;
+    if (d.fieldId === 'palLen' || d.fieldId === 'palWid') {
+      document.getElementById('dimBadge').textContent =
+        document.getElementById('palLen').value + ' × ' + document.getElementById('palWid').value + ' cm';
+    }
+  });
+  vkb.addEventListener('option-select', function(){ setTimeout(buildPallet, 200); });
+  vkb.addEventListener('build', function(){ buildPallet(); showToast('✓ Palet diperbarui dari keyboard virtual!'); });
+}
+
+/* ══════════ MODE 1: TRACKER EVENTS ══════════ */
+function setupTrackerEvents() {
+  if (!tracker) return;
+  tracker.addEventListener('frame', function(e){
+    var d = e.detail, lm = d.landmarks;
+    var vpRect = document.getElementById('pvViewport').getBoundingClientRect();
+    var scaleX = vpRect.width / d.W, scaleY = vpRect.height / d.H;
+    overlay.updateHand((1 - lm[9].x) * d.W * scaleX, lm[9].y * d.H * scaleY, d.isPinching);
+    if (d.gesture === 'open') {
+      pb.rotateByHand(((1-lm[0].x)*d.W - (1-lm[9].x)*d.W)*0.003, (lm[0].y*d.H - lm[9].y*d.H)*0.003);
+    }
+  });
+  tracker.addEventListener('pinch-start', function(e){
+    var d = e.detail;
+    var vpRect = document.getElementById('pvViewport').getBoundingClientRect();
+    overlay.beginDraw(d.x * vpRect.width/d.W, d.y * vpRect.height/d.H, activeAxis);
+    showToast('📐 Mulai ukur ' + activeAxis + '...');
+  });
+  tracker.addEventListener('pinch-move', function(e){
+    var d = e.detail;
+    var vpRect = document.getElementById('pvViewport').getBoundingClientRect();
+    overlay.updateDraw(d.x * vpRect.width/d.W, d.y * vpRect.height/d.H, d.totalCm);
+    document.getElementById('live' + activeAxis).textContent = activeAxis + ' (' + axisLabel(activeAxis) + '): ' + Math.round(d.totalCm*10) + ' mm';
+  });
+  tracker.addEventListener('pinch-end', function(e){
+    var d = e.detail;
+    var cm = d.finalCm || 0;
+    handMeasured[activeAxis] = cm;
+    overlay.endDraw(
+      overlay.drawCurrent ? overlay.drawCurrent.x : 0,
+      overlay.drawCurrent ? overlay.drawCurrent.y : 0,
+      cm, activeAxis + ': ' + Math.round(cm*10) + ' mm'
+    );
+    updateHandDimDisplay();
+    showToast('✓ ' + activeAxis + ' = ' + Math.round(cm*10) + ' mm');
+    var axOrder = ['X','Y','Z'];
+    setTimeout(function(){ setActiveAxis(axOrder[(axOrder.indexOf(activeAxis)+1)%3]); }, 800);
+  });
+  var lastFist = 0;
+  tracker.addEventListener('fist', function(){
+    var now = Date.now();
+    if (now - lastFist < 2000) return;
+    lastFist = now;
+    handMeasured = {X:null,Y:null,Z:null};
+    overlay.clearLines();
+    pb.setExplode(0);
+    updateHandDimDisplay();
+    showToast('✊ Reset!');
+  });
+}
+
+function axisLabel(ax){ return ax==='X'?'Panjang':ax==='Y'?'Lebar':'Tinggi'; }
+
+function setActiveAxis(ax) {
+  activeAxis = ax;
+  ['X','Y','Z'].forEach(function(a){
+    var b = document.getElementById('axBtn'+a);
+    if(b) b.classList.toggle('active', a===ax);
+  });
+  showToast('Axis aktif: ' + ax + ' (' + axisLabel(ax) + ')');
+}
+
+function applyHandDimensions() {
+  if (handMeasured.X !== null) document.getElementById('palLen').value = handMeasured.X.toFixed(1);
+  if (handMeasured.Y !== null) document.getElementById('palWid').value = handMeasured.Y.toFixed(1);
+  buildPallet();
+  showToast('✅ Dimensi tangan diterapkan ke palet!');
+}
+
+function applyCalibration() {
+  var cm = parseFloat(document.getElementById('calibCm').value) || 8;
+  if (tracker) tracker.calibrationCm = cm;
+  showToast('⚡ Kalibrasi: lebar tangan = ' + cm + ' cm');
+}
+
+function updateHandDimDisplay() {
+  var html = '';
+  ['X','Y','Z'].forEach(function(ax){
+    var val = handMeasured[ax];
+    var color = ax==='X'?'var(--red)':ax==='Y'?'var(--green)':'var(--blue)';
+    html += '<span style="color:'+color+'">'+ax+' ('+axisLabel(ax)+'): '+(val!==null?Math.round(val*10)+' mm':'—')+'</span><br>';
+  });
+  document.getElementById('handDimDisplay').innerHTML = html;
+}
+
+/* ══════════ VIEW & UI ══════════ */
+function setView(v) {
+  pb.setView(v);
+  var map   = {free:'Bebas',top:'Atas',front:'Depan',side:'Samping',iso:'Iso',bottom:'Bawah'};
+  var lbMap = {free:'FREE VIEW',top:'TOP VIEW',front:'FRONT VIEW',side:'SIDE VIEW',iso:'ISO VIEW',bottom:'BOTTOM VIEW'};
+  document.querySelectorAll('.vtab').forEach(function(el){ el.classList.toggle('active', el.textContent===map[v]); });
+  document.getElementById('viewLbl').textContent = lbMap[v] || 'FREE VIEW';
+}
+
+function resetView() { pb.setExplode(0); pb.camDist=1; pb.targetRX=0.22; pb.targetRY=0.4; }
+
+function setLayerDir(layer, dir) {
+  layerDir[layer] = dir;
+  ['x','z'].forEach(function(d){
+    var el = document.getElementById(layer+'Dir'+d.toUpperCase());
+    if(el) el.classList.toggle('active', d===dir);
+  });
+}
+
+function selPat(p) {
+  _botPat = p;
+  document.querySelectorAll('.pat').forEach(function(el){ el.classList.toggle('active', el.dataset.p===p); });
+  document.getElementById('customGapRow').style.display = p==='custom'?'block':'none';
+}
+
+function onStrTypeChange() {
+  var v = document.getElementById('strType').value;
+  document.getElementById('strBlockFields').style.display = v==='block'?'block':'none';
+  document.getElementById('strPlankFields').style.display = v==='plank'?'block':'none';
+}
+
+/* ══════════ TOAST ══════════ */
+var _toastTimer;
+function showToast(msg) {
+  var el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 2800);
+}
+
+/* ══════════ HAMBURGER ══════════ */
+function initHamburger() {
+  var btn = document.getElementById('hamburgerBtn'),
+      panel = document.getElementById('sidePanel'),
+      ov = document.getElementById('panelOverlay'),
+      isOpen = false;
+  function isMobile(){ return window.innerWidth <= 768; }
+  function openPanel(){ isOpen=true; panel.classList.add('panel-open'); btn.classList.add('open'); ov.style.display='block'; requestAnimationFrame(function(){ ov.classList.add('visible'); }); }
+  function closePanel(){ isOpen=false; panel.classList.remove('panel-open'); btn.classList.remove('open'); ov.classList.remove('visible'); setTimeout(function(){ if(!isOpen) ov.style.display='none'; },300); }
+  btn.addEventListener('click', function(e){ e.stopPropagation(); if(isMobile()) isOpen?closePanel():openPanel(); });
+  ov.addEventListener('click', closePanel);
+  window.addEventListener('resize', function(){ if(!isMobile()&&isOpen){ panel.classList.remove('panel-open'); btn.classList.remove('open'); ov.classList.remove('visible'); ov.style.display='none'; isOpen=false; } });
+}
+
+/* ══════════ HISTORY ══════════ */
+function saveHistory(state) {
+  try {
+    var h = JSON.parse(localStorage.getItem('pv_history')||'[]');
+    h.unshift({state:state, date:new Date().toISOString()});
+    if(h.length>30) h=h.slice(0,30);
+    localStorage.setItem('pv_history', JSON.stringify(h));
+  } catch(e){}
+}
+
+function showHistory() {
+  var h = [];
+  try { h = JSON.parse(localStorage.getItem('pv_history')||'[]'); } catch(e){}
+  var ct = document.getElementById('historyContent');
+  if (h.length===0) {
+    ct.innerHTML = '<div class="hist-empty">Belum ada history.<br>Buat palet dulu!</div>';
+  } else {
+    ct.innerHTML = h.map(function(item,i){
+      var S=item.state, dt=new Date(item.date);
+      var dtStr = dt.toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'})+' '+dt.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+      return '<div class="hist-card" onclick="loadHistoryItem('+i+')">'+
+        '<div class="hc-dim">'+S.palLen*10+' × '+S.palWid*10+' × '+(S.totalH*10).toFixed(0)+' mm</div>'+
+        '<div class="hc-info">Papan Atas: '+S.topN+' pcs<br>Balok: '+(S.strNv||S.strN)+' pcs<br>Papan Bawah: '+S.botN+' pcs</div>'+
+        '<div class="hc-date">'+dtStr+'</div>'+
+        '<span class="hc-load">Load Desain →</span></div>';
+    }).join('');
+  }
+  document.getElementById('historyModal').classList.add('open');
+}
+
+function loadHistoryItem(idx) {
+  try {
+    var h = JSON.parse(localStorage.getItem('pv_history')||'[]');
+    var S = h[idx].state;
+    ['palLen','palWid','topH','topW','topN'].forEach(function(k){ if(document.getElementById(k)) document.getElementById(k).value=S[k]||''; });
+    document.getElementById('topGapIn').value = S.topGap||1.5;
+    document.getElementById('strType').value  = S.strType||'block';
+    document.getElementById('strH').value     = S.strH||7;
+    document.getElementById('strW').value     = S.strW||9;
+    document.getElementById('strN').value     = S.strN||3;
+    document.getElementById('botH').value     = S.botH||2;
+    document.getElementById('botW').value     = S.botW||9;
+    document.getElementById('botN').value     = S.botN||5;
+    document.getElementById('historyModal').classList.remove('open');
+    buildPallet();
+  } catch(e){ alert('Gagal load: '+e.message); }
+}
+
+function clearHistory() {
+  if(confirm('Hapus semua history?')){ localStorage.removeItem('pv_history'); showHistory(); }
+}
+
+/* ══════════ EXCEL EXPORT ══════════ */
+function exportExcel() {
+  var S = window.STATE;
+  if (!S||!S.palLen){ alert('Buat palet dulu!'); return; }
+  var strNv=S.strNv||S.strN, strHv=S.strHv||S.strH, strWv=S.strWv||S.strW;
+  var volTop=S.topN*(S.topH/100)*(S.topW/100)*(S.topBoardLen/100);
+  var volStr=strNv*(strHv/100)*(strWv/100)*((S.dStr==='x'?S.palWid:S.palLen)/100);
+  var volBot=S.botN*(S.botH/100)*(S.botW/100)*(S.botBoardLen/100);
+  var volTotal=volTop+volStr+volBot, hargaM3=3500000;
+  var wb=XLSX.utils.book_new();
+  var specData=[
+    ['SPESIFIKASI PALLET'],[''],
+    ['Panjang (mm)',S.palLen*10],['Lebar (mm)',S.palWid*10],['Tinggi (mm)',+(S.totalH*10).toFixed(0)],[''],
+    ['KOMPONEN','QTY','T (mm)','L (mm)','P (mm)','Volume (m3)','Berat Est. (kg)'],
+    ['Papan Atas',S.topN,S.topH*10,S.topW*10,S.topBoardLen*10,+volTop.toFixed(4),+(volTop*650).toFixed(2)],
+    ['Balok/Stringer',strNv,strHv*10,strWv*10,+(S.dStr==='x'?S.palWid:S.palLen)*10,+volStr.toFixed(4),+(volStr*700).toFixed(2)],
+    ['Papan Bawah',S.botN,S.botH*10,S.botW*10,S.botBoardLen*10,+volBot.toFixed(4),+(volBot*650).toFixed(2)],
+    ['','','','','TOTAL',+volTotal.toFixed(4),+((volTop+volBot)*650+volStr*700).toFixed(2)]
+  ];
+  var ws1=XLSX.utils.aoa_to_sheet(specData);
+  ws1['!cols']=[{wch:18},{wch:8},{wch:8},{wch:8},{wch:10},{wch:12},{wch:14}];
+  XLSX.utils.book_append_sheet(wb,ws1,'Spesifikasi');
+  var rabData=[
+    ['RAB MATERIAL PALLET'],[''],
+    ['Tanggal:',new Date().toLocaleDateString('id-ID')],[''],
+    ['No','Uraian','Volume (m3)','Sat','Harga Sat (Rp)','Total (Rp)'],
+    [1,'Kayu Papan Atas ('+S.topN+' pcs)',+volTop.toFixed(4),'m3',hargaM3,+(volTop*hargaM3).toFixed(0)],
+    [2,'Kayu Balok/Stringer ('+strNv+' pcs)',+volStr.toFixed(4),'m3',hargaM3,+(volStr*hargaM3).toFixed(0)],
+    [3,'Kayu Papan Bawah ('+S.botN+' pcs)',+volBot.toFixed(4),'m3',hargaM3,+(volBot*hargaM3).toFixed(0)],
+    [4,'Paku / Fastener','ls','ls',50000,50000],
+    ['','','','','SUB TOTAL',+(volTotal*hargaM3+50000).toFixed(0)],
+    ['','','','','Overhead (10%)',+((volTotal*hargaM3+50000)*0.1).toFixed(0)],
+    ['','','','','TOTAL',+((volTotal*hargaM3+50000)*1.1).toFixed(0)],
+    [''],['Catatan: Harga kayu Rp '+hargaM3.toLocaleString()+'/m3']
+  ];
+  var ws2=XLSX.utils.aoa_to_sheet(rabData);
+  ws2['!cols']=[{wch:5},{wch:28},{wch:14},{wch:5},{wch:18},{wch:18}];
+  XLSX.utils.book_append_sheet(wb,ws2,'RAB');
+  XLSX.writeFile(wb,'RAB_Pallet_'+S.palLen*10+'x'+S.palWid*10+'mm.xlsx');
+}
+
+
+
+
+(function () {
+    'use strict';
+
+    var ALLOWED_PARENT = '*'; // Ganti ke domain Laravel kamu saat production, misal: 'http://localhost'
+    var _debounceTimer = null;
+    var DEBOUNCE_MS = 800;
+
+    /* ─── Ambil nilai input berdasarkan ID (sudah disesuaikan dengan HTML asli) ─── */
+    function _val(id) {
+        var el = document.getElementById(id);
+        if (!el) return null;
+        var v = el.value;
+        if (v === '' || v === null || v === undefined) return null;
+        var num = parseFloat(v);
+        return isNaN(num) ? v : num;
+    }
+
+    /* ─── Kumpulkan semua data form PaletView (selector sudah cocok dengan HTML) ─── */
+    function pvCollectData() {
+
+        // Ambil data gesture dari display teks (karena tidak ada input tersendiri)
+        var gestureRaw = document.getElementById('handDimDisplay')
+            ? document.getElementById('handDimDisplay').innerText
+            : '';
+        var gx = null, gy = null, gz = null;
+        var matchX = gestureRaw.match(/X[^:]*:\s*([\d.]+)/);
+        var matchY = gestureRaw.match(/Y[^:]*:\s*([\d.]+)/);
+        var matchZ = gestureRaw.match(/Z[^:]*:\s*([\d.]+)/);
+        if (matchX) gx = parseFloat(matchX[1]);
+        if (matchY) gy = parseFloat(matchY[1]);
+        if (matchZ) gz = parseFloat(matchZ[1]);
+
+        // Ambil arah layer dari state JS global
+        var ld = (typeof layerDir !== 'undefined') ? layerDir : { top:'x', str:'z', bot:'x' };
+
+        // Ambil pola bawah dari state JS global
+        var pat = (typeof _botPat !== 'undefined') ? _botPat : null;
+
+        // Ambil mode tracking dari state JS global
+        var modeTrack = (typeof handMode !== 'undefined') ? ('mode' + handMode) : null;
+
+        // Ambil hasil kalkulasi dari matInfo (rekap material)
+        var matInfoEl = document.getElementById('matInfo');
+        var matInfoText = matInfoEl ? matInfoEl.innerText.trim() : null;
+
+        // Ambil dari window.STATE jika tersedia (diset oleh buildPallet)
+        var ST = (typeof window !== 'undefined' && window.STATE) ? window.STATE : null;
+
+        return {
+            // --- Dimensi utama ---
+            dimensi: {
+                panjang: _val('palLen'),
+                lebar:   _val('palWid'),
+            },
+
+            // --- Papan Atas ---
+            papan_atas: {
+                tebal:  _val('topH'),
+                lebar:  _val('topW'),
+                jumlah: _val('topN'),
+                gap:    _val('topGapIn'),
+                arah:   ld.top,
+            },
+
+            // --- Lapisan Tengah ---
+            lapisan_tengah: {
+                tipe:    _val('strType'),
+                tinggi:  _val('strH')    || _val('strH2'),
+                lebar:   _val('strW')    || _val('strW2'),
+                jumlah:  _val('strN')    || _val('strN2'),
+                susunan: _val('strLayout'),
+                arah:    ld.str,
+            },
+
+            // --- Papan Bawah ---
+            papan_bawah: {
+                tebal:      _val('botH'),
+                lebar:      _val('botW'),
+                jumlah:     _val('botN'),
+                arah:       ld.bot,
+                pola:       pat,
+                gap_manual: _val('botGapIn'),
+            },
+
+            // --- Kalibrasi ---
+            kalibrasi: {
+                lebar_tangan: _val('calibCm'),
+            },
+
+            // --- Mode Tracking ---
+            mode_tracking: modeTrack,
+
+            // --- Gesture ML (dari display teks) ---
+            gesture: {
+                x: gx,
+                y: gy,
+                z: gz,
+            },
+
+            // --- Hasil Kalkulasi (dari rekap material + window.STATE) ---
+            hasil_kalkulasi: ST ? {
+                total_tinggi_cm:  ST.totalH    ? +ST.totalH.toFixed(2)    : null,
+                papan_atas_n:     ST.topN      || null,
+                papan_atas_len:   ST.topBoardLen || null,
+                balok_n:          ST.strNv     || ST.strN || null,
+                balok_len:        ST.dStr === 'x' ? ST.palWid : ST.palLen,
+                papan_bawah_n:    ST.botN      || null,
+                papan_bawah_len:  ST.botBoardLen || null,
+                rekap_material:   matInfoText,
+            } : { rekap_material: matInfoText },
+
+            // --- Session & timestamp ---
+            session_id: pvGetSessionId(),
+            timestamp:  new Date().toISOString(),
+        };
+    }
+
+    function pvGetSessionId() {
+        var key = 'pv_session_id';
+        var id = sessionStorage.getItem(key);
+        if (!id) {
+            id = 'pv_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+            sessionStorage.setItem(key, id);
+        }
+        return id;
+    }
+
+    function pvSendToParent(data) {
+        if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: 'PALET_DATA_UPDATE', payload: data }, ALLOWED_PARENT);
+        }
+    }
+
+    function pvOnChange() {
+        clearTimeout(_debounceTimer);
+        _debounceTimer = setTimeout(function () {
+            pvSendToParent(pvCollectData());
+        }, DEBOUNCE_MS);
+    }
+
+    function pvAttachListeners() {
+        // Semua input & select
+        document.querySelectorAll('input, select').forEach(function (el) {
+            el.addEventListener('input',  pvOnChange);
+            el.addEventListener('change', pvOnChange);
+        });
+
+        // Tombol build & action
+        var btnBuild = document.getElementById('btnBuild');
+        if (btnBuild) {
+            btnBuild.addEventListener('click', function () {
+                // Tunggu buildPallet selesai update window.STATE
+                setTimeout(pvOnChange, 400);
+            });
+        }
+
+        // Semua tombol lain
+        document.querySelectorAll('button').forEach(function (btn) {
+            if (btn !== btnBuild) {
+                btn.addEventListener('click', function () {
+                    setTimeout(pvOnChange, 150);
+                });
+            }
+        });
+
+        // MutationObserver untuk elemen yang muncul dinamis
+        new MutationObserver(function (mutations) {
+            mutations.forEach(function (m) {
+                m.addedNodes.forEach(function (node) {
+                    if (node.nodeType === 1) {
+                        if (node.querySelectorAll) {
+                            node.querySelectorAll('input, select').forEach(function (el) {
+                                el.addEventListener('input',  pvOnChange);
+                                el.addEventListener('change', pvOnChange);
+                            });
+                        }
+                    }
+                });
+            });
+        }).observe(document.body, { childList: true, subtree: true });
+    }
+
+    // Pasang listener
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', pvAttachListeners);
+    } else {
+        pvAttachListeners();
+    }
+
+    // Kirim data awal setelah halaman & buildPallet() selesai
+    setTimeout(function () {
+        pvSendToParent(pvCollectData());
+    }, 2000);
+
+})();
+</script>
+
+</body>
+</html>
